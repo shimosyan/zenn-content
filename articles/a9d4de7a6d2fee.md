@@ -68,7 +68,43 @@ Intune で`システム`を指定すると、Windows の`LocalSystem`アカウ�
 
 https://learn.microsoft.com/ja-jp/windows/package-manager/winget/troubleshooting#system-context
 
-## スクリプトの作成
+## Microsoft.WinGet.Client を配布する設定を Intune に追加
+
+下記のスクリプトを作成して `.intunewin` 形式にパッケージングしてください。ファイル名、ファイル形式は以下で作成してください。
+
+- ファイル名：`powershell7_winget_module.ps1`
+- 文字コード：`UTF-8`
+- 改行コード：`CRLF`
+
+```powershell
+param([switch]$Uninstall)
+
+$ErrorActionPreference = 'Stop'
+
+$module = @{
+    Name    = 'Microsoft.WinGet.Client'
+    Version = '1.29.380'
+    Scope   = 'AllUsers'
+}
+
+if ($Uninstall) {
+    Uninstall-PSResource @module -Confirm:$false
+} else {
+    Install-PSResource @module -Repository PSGallery -TrustRepository
+}
+```
+
+生成された `.intunewin` を新規 **Windows アプリ (Win32)** として以下の通りに登録してください。
+
+| 設定 | 値 |
+| --- | --- |
+| インストール コマンド | `"C:\Program Files\PowerShell\7\pwsh.exe" -NoProfile -NonInteractive -File ".\powershell7_winget_module.ps1"` |
+| アンインストール コマンド | `"C:\Program Files\PowerShell\7\pwsh.exe" -NoProfile -NonInteractive -File ".\powershell7_winget_module.ps1" -Uninstall` |
+| インストールの処理 | システム |
+| 要件 | PowerShell 7 を Intune から配布している場合、アーキテクチャと最小 OS を PowerShell 7 に合わせる |
+| 依存関係 | PowerShell 7 を Intune から配布している場合、PowerShell 7 を追加 |
+
+## Winget 配布用スクリプトの作成
 
 そこで、ここではどちらに対しても`Microsoft.WinGet.Client`を使用する前提とします。
 
