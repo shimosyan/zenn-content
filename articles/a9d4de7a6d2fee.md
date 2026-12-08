@@ -334,7 +334,7 @@ try {
 下記文字列を入力します。一部書き換えないといけない箇所があるので下表から置き換えてください。
 
 ```sh
-powershell -ExecutionPolicy Bypass ".\winget.ps1 $mode $context 'id'"
+"C:\Program Files\PowerShell\7\pwsh.exe" -NoProfile -NonInteractive -File ".\winget.ps1" $mode $context -applicationId "id"
 ```
 
 |コマンド内の文字列|置き換える値|
@@ -347,12 +347,17 @@ powershell -ExecutionPolicy Bypass ".\winget.ps1 $mode $context 'id'"
 
 |やりたいこと|コマンド例|
 |---|---|
-|Google Chrome をシステムコンテキストでインストール|`powershell -ExecutionPolicy Bypass ".\winget.ps1 -install -system 'Google.Chrome'"`|
-|Google Chrome をシステムコンテキストでアンインストール|`powershell -ExecutionPolicy Bypass ".\winget.ps1 -uninstall -system 'Google.Chrome'"`|
+|Google Chrome をシステムコンテキストでインストール|`"C:\Program Files\PowerShell\7\pwsh.exe" -NoProfile -NonInteractive -File ".\winget.ps1" -install -system -applicationId "Google.Chrome"`|
+|Google Chrome をシステムコンテキストでアンインストール|`"C:\Program Files\PowerShell\7\pwsh.exe" -NoProfile -NonInteractive -File ".\winget.ps1" -install -system -applicationId "Google.Chrome"`|
 
 :::message
 
 `C:¥Program Files` 以下にインストールされるアプリケーションはシステムコンテキスト、`C:¥Users¥○○¥AppData` 以下にインストールされるアプリケーションはユーザーコンテキストで動作させるのがオススメです。
+
+:::
+
+:::message
+コマンドの末尾に `-isDebug` オプションをつけると `C:¥IntuneLog` ディレクトリ内に実行ログが出力されます。
 
 :::
 
