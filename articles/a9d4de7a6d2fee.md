@@ -33,37 +33,31 @@ https://zenn.dev/shimosyan/articles/2f34f66d1d5b9a
 
 ## 今回の課題
 
-Intune + Winget を使う方法を調べると「配布設定にて指定する`インストールの処理`は**システム**ではなく**ユーザー**を指定すること」と記載があります。
+Intune と Winget を組み合わせれば、アプリケーションの配布をいい感じに共通化できそうですよね。
 
-これは「Winget がユーザーコンテキストにしか対応していないため」ということが主な理由として説明されています。
+ただ、標準ユーザーが使う端末に配布する場合注意が必要です。
 
-Intune では「**システム**を指定すると Windows の System アカウントの資格情報（システムコンテキスト）」として、そして「**ユーザー**を指定するとログインしているユーザーの資格情報（ユーザーコンテキスト）」として処理が動きます。
+誰の権限でインストーラーを動かすかが問題になります……。
 
-ログインユーザーの資格情報で処理されるということは、つまりユーザーに管理者特権が付与されている必要があります。逆に特権を持たない標準ユーザーでは Intune で処理を実行しても UAC に阻まれてしまうわけです。
+Intune の「インストールの処理」で ユーザー を指定すると、サインインしているユーザーのコンテキストで処理が動きます。ユーザーの権限でインストールできるアプリケーションなら、この設定で配布できます。
+
+一方、インストーラーが管理者権限を必要とする場合、標準ユーザーに UAC の承認を求める形では Intune で配布できません。
+
+https://learn.microsoft.com/ja-jp/intune/app-management/deployment/add-win32
+
+今回やりたいのは、標準ユーザーに管理者権限を付与せずに、管理者権限が必要なアプリケーションを配布することです。
+
+そこで、Intune の「インストールの処理」には システム を指定します。
 
 ## Winget をシステムコンテキストで実行させるには
 
-標準ユーザーでログインしている端末では、ユーザーコンテキストの実行で管理者特権を行使できません。必然的にシステムコンテキストで実行させるしかなくなります。
+Intune で システム を指定すると、Windows の LocalSystem アカウントで処理が動きます。
 
-`winget install --id **.**` のような一般的なインストールコマンドのまま Intune の配布設定をユーザーからシステムに作り直しましたが結果が変わりません。
+しかし、普段 winget install で使っているコマンドは、本来ユーザーコンテキスト向けです。
 
-しかし、いろいろ文献を調べてみると Winget の実行バイナリは 2 種類あることがわかってきました。
+そこで、システムコンテキスト向けでは Microsoft.WinGet.Client という PowerShell モジュールを使います。
 
-<!-- cSpell:disable -->一つ目は `winget` コマンドの PATH 先となっている下記のパスです。
-
-```sh
-%LOCALAPPDATA%\Microsoft\WindowsApps\winget.exe
-```
-
-もう 1 つは下記のパスです。（`**` には Winget のバージョンが入ります）
-
-```sh
-C:\Program Files\WindowsApps\Microsoft.DesktopAppInstaller_**_x64__8wekyb3d8bbwe\winget.exe
-```
-
-<!-- cSpell:enable -->さらに調べてみると前者はユーザーコンテキストでの動作ですが、後者はシステムコンテキストで動作できさらに Intune で処理したときに UAC を回避できることがわかってきました。
-
-つまり、今回のケースでは後者の Winget を使うことで解決できるということです。
+https://learn.microsoft.com/ja-jp/windows/package-manager/winget/troubleshooting#system-context
 
 ## スクリプトの作成
 
@@ -74,52 +68,247 @@ C:\Program Files\WindowsApps\Microsoft.DesktopAppInstaller_**_x64__8wekyb3d8bbwe
 - 改行コード：`CRLF`
 
 ```powershell
-Param (
-  [switch]$install,
-  [switch]$uninstall,
-  [switch]$user,
-  [switch]$system,
-  [parameter(mandatory=$true)][string]$applicationId
+param(
+    [switch]$install,
+    [switch]$uninstall,
+    [switch]$user,
+    [switch]$system,
+    [string]$applicationId = '',
+    [switch]$isDebug
 )
 
-if ($install -eq $uninstall){
-  Write-Error "Either '-install' or '-uninstall' must be entered."
+$ProgressPreference = 'SilentlyContinue'
+$script:fileLoggingEnabled = $isDebug.IsPresent
+$script:logFile = $null
+
+function Write-Log {
+    param([string]$Message)
+
+    Write-Host $Message
+    if (-not $script:fileLoggingEnabled) {
+        return
+    }
+
+    try {
+        if (-not $script:logFile) {
+            $logDirectory = 'C:\IntuneLog'
+            New-Item -ItemType Directory -Path $logDirectory -Force -ErrorAction Stop | Out-Null
+            $script:logFile = Join-Path $logDirectory "winget_$(Get-Date -Format 'yyyyMMdd_HHmmss')_$PID.log"
+        }
+
+        foreach ($line in $Message -split '\r?\n') {
+            "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') - $line" |
+                Out-File -LiteralPath $script:logFile -Append -ErrorAction Stop
+        }
+    } catch {
+        $script:fileLoggingEnabled = $false
+        Write-Warning "Could not write the WinGet log in C:\IntuneLog. $($_.Exception.Message)" -WarningAction Continue
+    }
 }
 
-if ($user -eq $system){
-  Write-Error "Either '-user' or '-system' must be entered."
+function Invoke-WinGetCli {
+    param(
+        [string]$Executable,
+        [string]$Arguments,
+        [int]$TimeoutMilliseconds = -1
+    )
+
+    $startInfo = [System.Diagnostics.ProcessStartInfo]::new()
+    $startInfo.FileName = $Executable
+    $startInfo.Arguments = $Arguments
+    $startInfo.UseShellExecute = $false
+    $startInfo.CreateNoWindow = $true
+    $startInfo.RedirectStandardOutput = $true
+    $startInfo.RedirectStandardError = $true
+    $startInfo.StandardOutputEncoding = [System.Text.Encoding]::UTF8
+    $startInfo.StandardErrorEncoding = [System.Text.Encoding]::UTF8
+
+    $process = [System.Diagnostics.Process]::Start($startInfo)
+    try {
+        # Read both streams concurrently so neither pipe can block the process.
+        $stdout = $process.StandardOutput.ReadToEndAsync()
+        $stderr = $process.StandardError.ReadToEndAsync()
+        if (-not $process.WaitForExit($TimeoutMilliseconds)) {
+            $process.Kill()
+            throw "winget $Arguments timed out."
+        }
+        [pscustomobject]@{
+            ExitCode = $process.ExitCode
+            Output = $stdout.GetAwaiter().GetResult().Trim()
+            ErrorOutput = $stderr.GetAwaiter().GetResult().Trim()
+        }
+    } finally {
+        $process.Dispose()
+    }
 }
 
-if ($system -eq $TRUE) {
-  # Check Administrator
-  $isAdmin = [System.Security.Principal.WindowsPrincipal]::new([System.Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([System.Security.Principal.WindowsBuiltInRole]::Administrator)
+function Invoke-WinGetUser {
+    param([string]$Operation, [string]$PackageId)
 
-  if ($isAdmin -eq $FALSE) {
-    Write-Error "Administrator priviledges are required when using '-system'."
-  }
+    $updateMessage = 'Update or register Microsoft App Installer for this user, then retry.'
+    if ([string]::IsNullOrWhiteSpace($env:LOCALAPPDATA)) {
+        throw "LOCALAPPDATA is unavailable for the current user. $updateMessage"
+    }
 
-  $wingetExe = Resolve-Path "C:\Program Files\WindowsApps\Microsoft.DesktopAppInstaller_*_*__8wekyb3d8bbwe\winget.exe"
+    $wingetExe = Join-Path $env:LOCALAPPDATA 'Microsoft\WindowsApps\winget.exe'
+    if (-not (Test-Path -LiteralPath $wingetExe -PathType Leaf)) {
+        throw "WinGet executable was not found at '$wingetExe'. $updateMessage"
+    }
+    Write-Log "WinGet path: $wingetExe"
 
-  if ($wingetExe.count -gt 1){
-    $wingetExe = $wingetExe[-1].Path
-  }
-  if (!$wingetExe){
-    Write-Error "Winget not installed"
-  }
+    $flags = @('--exact', '--silent', '--disable-interactivity', '--accept-source-agreements')
+    if ($Operation -eq 'install') {
+        $flags += '--accept-package-agreements'
+    }
+
+    try {
+        $version = Invoke-WinGetCli -Executable $wingetExe -Arguments '--version' -TimeoutMilliseconds 30000
+        if ($version.ExitCode -ne 0 -or -not $version.Output) {
+            throw "winget --version failed (exit code $($version.ExitCode)). $($version.Output) $($version.ErrorOutput)"
+        }
+        Write-Log "WinGet version: $($version.Output)"
+
+        $help = Invoke-WinGetCli -Executable $wingetExe -Arguments "$Operation --help" -TimeoutMilliseconds 30000
+        if ($help.ExitCode -ne 0) {
+            throw "WinGet $($version.Output) could not show help for '$Operation' (exit code $($help.ExitCode)). $($help.ErrorOutput)"
+        }
+
+        $missingOptions = @(
+            foreach ($option in (@('--id') + $flags)) {
+                $optionPattern = '(?m)^[ \t]*(?:-\S,[ \t]*)?' + [regex]::Escape($option) + '(?=[\s,]|$)'
+                if ($help.Output -notmatch $optionPattern) {
+                    $option
+                }
+            }
+        )
+        if ($missingOptions.Count -gt 0) {
+            throw "WinGet $($version.Output) does not support the required options for '$Operation': $($missingOptions -join ', ')."
+        }
+    } catch {
+        throw "WinGet compatibility check failed. $($_.Exception.Message) $updateMessage"
+    }
+
+    # Quote the package ID as a single Windows command-line argument.
+    $escapedId = $PackageId -replace '(\\*)"', '$1$1\"' -replace '(\\+)$', '$1$1'
+    $arguments = '{0} --id "{1}" {2}' -f $Operation, $escapedId, ($flags -join ' ')
+    $result = Invoke-WinGetCli -Executable $wingetExe -Arguments $arguments
+    if ($result.Output) {
+        Write-Log $result.Output
+    }
+    if ($result.ErrorOutput) {
+        Write-Log $result.ErrorOutput
+    }
+
+    return $result.ExitCode
 }
 
-if ($user -eq $TRUE) {
-  $wingetExe = Resolve-Path "$env:LOCALAPPDATA\Microsoft\WindowsApps\winget.exe"
+function Invoke-WinGetSystem {
+    param([string]$Operation, [string]$PackageId)
+
+    if ($PSVersionTable.PSVersion.Major -lt 7) {
+        throw "'-system' requires PowerShell 7 (pwsh.exe) for Microsoft.WinGet.Client."
+    }
+
+    try {
+        $module = Import-Module -Name Microsoft.WinGet.Client -PassThru -ErrorAction Stop
+    } catch {
+        throw "Could not load Microsoft.WinGet.Client. Install or update it for all users in PowerShell 7. $($_.Exception.Message)"
+    }
+    Write-Log "Microsoft.WinGet.Client version: $($module.Version)"
+
+    $parameters = @{
+        Id = $PackageId
+        MatchOption = 'Equals'
+        Mode = 'Silent'
+        Confirm = $false
+        ErrorAction = 'Stop'
+    }
+    if ($Operation -eq 'install') {
+        $commandName = 'Install-WinGetPackage'
+        $parameters.Scope = 'System'
+    } else {
+        $commandName = 'Uninstall-WinGetPackage'
+    }
+
+    try {
+        $command = Get-Command -Name "Microsoft.WinGet.Client\$commandName" -ErrorAction Stop
+        $missingParameters = @($parameters.Keys | Where-Object { -not $command.Parameters.ContainsKey($_) })
+        if ($missingParameters.Count -gt 0) {
+            throw "$commandName is missing required parameters: $($missingParameters -join ', ')."
+        }
+        $version = Microsoft.WinGet.Client\Get-WinGetVersion -ErrorAction Stop
+        if (-not $version) {
+            throw 'Get-WinGetVersion did not return a version.'
+        }
+        Write-Log "WinGet version: $version"
+    } catch {
+        throw "WinGet compatibility check failed. $($_.Exception.Message) Update Microsoft App Installer and Microsoft.WinGet.Client, then retry."
+    }
+
+    foreach ($agreementParameter in 'AcceptSourceAgreements', 'AcceptPackageAgreements') {
+        if ($command.Parameters.ContainsKey($agreementParameter)) {
+            $parameters[$agreementParameter] = $true
+        }
+    }
+    $result = & $command @parameters
+
+    if ($null -eq $result) {
+        throw "$commandName did not return a result."
+    }
+    if ($result.Status -ne 'Ok') {
+        $errorCode = $result.ExtendedErrorCode.HResult
+        Write-Log "WinGet $Operation failed (status: $($result.Status), HRESULT: $errorCode)."
+        if ($errorCode) {
+            return $errorCode
+        }
+        return 1
+    }
+    if ($result.RebootRequired) {
+        Write-Log 'WinGet completed successfully. A restart is required.'
+        return 3010
+    }
+    return 0
 }
 
-Write-Host "Winget Path: $wingetExe"
+try {
+    if ([string]::IsNullOrWhiteSpace($applicationId)) {
+        throw "'-applicationId' must be entered."
+    }
+    if ([bool]$install -eq [bool]$uninstall) {
+        throw "Specify exactly one of '-install' or '-uninstall'."
+    }
+    if ([bool]$user -eq [bool]$system) {
+        throw "Specify exactly one of '-user' or '-system'."
+    }
 
-if ($install -eq $TRUE) {
-  Start-Process -NoNewWindow -FilePath $wingetExe -ArgumentList "install -e --silent --accept-source-agreements --accept-package-agreements --id $applicationId" -Wait
-}
+    $identity = [System.Security.Principal.WindowsIdentity]::GetCurrent()
+    try {
+        if ($system -and -not $identity.IsSystem) {
+            throw "'-system' requires the LocalSystem account. Set the Intune install behavior to System."
+        }
+        if ($user -and $identity.IsSystem) {
+            throw "'-user' requires a user account. Set the Intune install behavior to User."
+        }
+    } finally {
+        $identity.Dispose()
+    }
 
-if ($uninstall -eq $TRUE) {
-  Start-Process -NoNewWindow -FilePath $wingetExe -ArgumentList "uninstall -e --silent --id $applicationId" -Wait
+    $operation = if ($install) { 'install' } else { 'uninstall' }
+    Write-Log "WinGet $operation for '$applicationId' (system mode: $system, PowerShell: $($PSVersionTable.PSVersion))"
+    $exitCode = if ($system) {
+        Invoke-WinGetSystem -Operation $operation -PackageId $applicationId
+    } else {
+        Invoke-WinGetUser -Operation $operation -PackageId $applicationId
+    }
+
+    Write-Log "WinGet $operation exit code: $exitCode"
+    exit $exitCode
+} catch {
+    Write-Log "ERROR: $($_.Exception.Message)"
+    Write-Error -ErrorRecord $_ -ErrorAction Continue
+    exit 1
+} finally {
+    Write-Log '=== SCRIPT END ==='
 }
 
 ```
