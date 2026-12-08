@@ -11,10 +11,9 @@ published: true
 :::message
 ここに書かれている方法は、先に以下を端末にインストールする必要があります。
 
-- 最新の Winget（プリインストールされたバージョンは NG）
 - PowerShell 7
   - [こちら](https://zenn.dev/shimosyan/articles/2f34f66d1d5b9a)を参照のこと
-- PowerShell 7 のモジュール`Microsoft.WinGet.Client`
+- PowerShell 7 用のモジュール`Microsoft.WinGet.Client`
 
 :::
 
@@ -274,10 +273,20 @@ try {
 
 Intune の検出ルールでスクリプトを書いて Winget コマンドでインストールの有無を検出することは技術的に可能ですが、いろいろデバッグしにくいところなので素直にファイルの有無で検出した方が良いかも。
 
+## 依存関係
+
+PowerShell 7 及び `Microsoft.WinGet.Client` を Intune から配っている場合はこれらを依存先に指定してください。
+
 ## 割り当て
 
 デバイスコンテキストで動かすなら「すべてのデバイス」or「EntraID のデバイスグループ」で、
 ユーザーコンテキストで動かすなら「すべてのユーザー」or「EntraID のユーザーグループ」がオススメです。
+
+## アプリを自動更新したい場合
+
+このあたりを使うと良いと思います。
+
+https://github.com/Romanitho/Winget-AutoUpdate
 
 ## 最後に
 
