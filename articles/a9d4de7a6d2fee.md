@@ -26,10 +26,9 @@ Intune と Winget を組み合わせてアプリケーションを配布する�
 :::
 
 :::message
-この Winget を使った方法は AutoPilot の登録状態ページ（EnrollmentStatusPage、ESP）で利用できません。
+AutoPilot の登録状態ページ（EnrollmentStatusPage、ESP）について。
 
-登録状態ページでアプリケーションをインストールしたい場合は MSI を使ったインストールを検討ください。
-@[card](https://zenn.dev/shimosyan/articles/2f34f66d1d5b9a)
+システムコンテキスト向けのインストールで使える可能性があります。（未確認）
 :::
 
 ## これは何？
