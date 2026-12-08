@@ -14,6 +14,7 @@ published: true
 - PowerShell 7
   - [こちら](https://zenn.dev/shimosyan/articles/2f34f66d1d5b9a)を参照のこと
 - PowerShell 7 用のモジュール`Microsoft.WinGet.Client`
+  - 本ページでも解説
 
 :::
 
