@@ -13,6 +13,7 @@ published: true
 
 - 最新の Winget（プリインストールされたバージョンは NG）
 - PowerShell 7
+  - [こちら](https://zenn.dev/shimosyan/articles/2f34f66d1d5b9a)を参照のこと
 - PowerShell 7 のモジュール`Microsoft.WinGet.Client`
 
 :::
