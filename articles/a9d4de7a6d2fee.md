@@ -71,6 +71,8 @@ https://learn.microsoft.com/ja-jp/windows/package-manager/winget/troubleshooting
 
 ## スクリプトの作成
 
+そこで、ここではどちらに対しても`Microsoft.WinGet.Client`を使用する前提とします。
+
 下記のスクリプトを作成して `.intunewin` 形式にパッケージングしてください。ファイル名、ファイル形式は以下で作成してください。
 
 - ファイル名：`winget.ps1`
@@ -116,107 +118,15 @@ function Write-Log {
     }
 }
 
-function Invoke-WinGetCli {
+function Invoke-WinGetPackageOperation {
     param(
-        [string]$Executable,
-        [string]$Arguments,
-        [int]$TimeoutMilliseconds = -1
+        [string]$Operation,
+        [string]$PackageId,
+        [switch]$SystemScope
     )
 
-    $startInfo = [System.Diagnostics.ProcessStartInfo]::new()
-    $startInfo.FileName = $Executable
-    $startInfo.Arguments = $Arguments
-    $startInfo.UseShellExecute = $false
-    $startInfo.CreateNoWindow = $true
-    $startInfo.RedirectStandardOutput = $true
-    $startInfo.RedirectStandardError = $true
-    $startInfo.StandardOutputEncoding = [System.Text.Encoding]::UTF8
-    $startInfo.StandardErrorEncoding = [System.Text.Encoding]::UTF8
-
-    $process = [System.Diagnostics.Process]::Start($startInfo)
-    try {
-        # Read both streams concurrently so neither pipe can block the process.
-        $stdout = $process.StandardOutput.ReadToEndAsync()
-        $stderr = $process.StandardError.ReadToEndAsync()
-        if (-not $process.WaitForExit($TimeoutMilliseconds)) {
-            $process.Kill()
-            throw "winget $Arguments timed out."
-        }
-        [pscustomobject]@{
-            ExitCode = $process.ExitCode
-            Output = $stdout.GetAwaiter().GetResult().Trim()
-            ErrorOutput = $stderr.GetAwaiter().GetResult().Trim()
-        }
-    } finally {
-        $process.Dispose()
-    }
-}
-
-function Invoke-WinGetUser {
-    param([string]$Operation, [string]$PackageId)
-
-    $updateMessage = 'Update or register Microsoft App Installer for this user, then retry.'
-    if ([string]::IsNullOrWhiteSpace($env:LOCALAPPDATA)) {
-        throw "LOCALAPPDATA is unavailable for the current user. $updateMessage"
-    }
-
-    $wingetExe = Join-Path $env:LOCALAPPDATA 'Microsoft\WindowsApps\winget.exe'
-    if (-not (Test-Path -LiteralPath $wingetExe -PathType Leaf)) {
-        throw "WinGet executable was not found at '$wingetExe'. $updateMessage"
-    }
-    Write-Log "WinGet path: $wingetExe"
-
-    $flags = @('--exact', '--silent', '--disable-interactivity', '--accept-source-agreements')
-    if ($Operation -eq 'install') {
-        $flags += '--accept-package-agreements'
-    }
-
-    try {
-        $version = Invoke-WinGetCli -Executable $wingetExe -Arguments '--version' -TimeoutMilliseconds 30000
-        if ($version.ExitCode -ne 0 -or -not $version.Output) {
-            throw "winget --version failed (exit code $($version.ExitCode)). $($version.Output) $($version.ErrorOutput)"
-        }
-        Write-Log "WinGet version: $($version.Output)"
-
-        $help = Invoke-WinGetCli -Executable $wingetExe -Arguments "$Operation --help" -TimeoutMilliseconds 30000
-        if ($help.ExitCode -ne 0) {
-            throw "WinGet $($version.Output) could not show help for '$Operation' (exit code $($help.ExitCode)). $($help.ErrorOutput)"
-        }
-
-        $missingOptions = @(
-            foreach ($option in (@('--id') + $flags)) {
-                $optionPattern = '(?m)^[ \t]*(?:-\S,[ \t]*)?' + [regex]::Escape($option) + '(?=[\s,]|$)'
-                if ($help.Output -notmatch $optionPattern) {
-                    $option
-                }
-            }
-        )
-        if ($missingOptions.Count -gt 0) {
-            throw "WinGet $($version.Output) does not support the required options for '$Operation': $($missingOptions -join ', ')."
-        }
-    } catch {
-        throw "WinGet compatibility check failed. $($_.Exception.Message) $updateMessage"
-    }
-
-    # Quote the package ID as a single Windows command-line argument.
-    $escapedId = $PackageId -replace '(\\*)"', '$1$1\"' -replace '(\\+)$', '$1$1'
-    $arguments = '{0} --id "{1}" {2}' -f $Operation, $escapedId, ($flags -join ' ')
-    $result = Invoke-WinGetCli -Executable $wingetExe -Arguments $arguments
-    if ($result.Output) {
-        Write-Log $result.Output
-    }
-    if ($result.ErrorOutput) {
-        Write-Log $result.ErrorOutput
-    }
-
-    return $result.ExitCode
-}
-
-function Invoke-WinGetSystem {
-    param([string]$Operation, [string]$PackageId)
-
     if ($PSVersionTable.PSVersion.Major -lt 7) {
-        throw "'-system' requires PowerShell 7 (pwsh.exe) for Microsoft.WinGet.Client."
+        throw 'WinGet package operations require PowerShell 7 (pwsh.exe) and Microsoft.WinGet.Client.'
     }
 
     try {
@@ -235,7 +145,9 @@ function Invoke-WinGetSystem {
     }
     if ($Operation -eq 'install') {
         $commandName = 'Install-WinGetPackage'
-        $parameters.Scope = 'System'
+        if ($SystemScope) {
+            $parameters.Scope = 'System'
+        }
     } else {
         $commandName = 'Uninstall-WinGetPackage'
     }
@@ -305,11 +217,7 @@ try {
 
     $operation = if ($install) { 'install' } else { 'uninstall' }
     Write-Log "WinGet $operation for '$applicationId' (system mode: $system, PowerShell: $($PSVersionTable.PSVersion))"
-    $exitCode = if ($system) {
-        Invoke-WinGetSystem -Operation $operation -PackageId $applicationId
-    } else {
-        Invoke-WinGetUser -Operation $operation -PackageId $applicationId
-    }
+    $exitCode = Invoke-WinGetPackageOperation -Operation $operation -PackageId $applicationId -SystemScope:$system
 
     Write-Log "WinGet $operation exit code: $exitCode"
     exit $exitCode
@@ -320,6 +228,7 @@ try {
 } finally {
     Write-Log '=== SCRIPT END ==='
 }
+
 
 ```
 
