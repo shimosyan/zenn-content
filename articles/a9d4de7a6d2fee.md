@@ -102,6 +102,7 @@ if ($Uninstall) {
 | アンインストール コマンド | `"C:\Program Files\PowerShell\7\pwsh.exe" -NoProfile -NonInteractive -File ".\powershell7_winget_module.ps1" -Uninstall` |
 | インストールの処理 | システム |
 | 要件 | PowerShell 7 を Intune から配布している場合、アーキテクチャと最小 OS を PowerShell 7 に合わせる |
+| 検出規則 | パス: `C:\Program Files\PowerShell\Modules\Microsoft.WinGet.Client\1.29.380`, ファイル: `Microsoft.WinGet.Client.psd1` |
 | 依存関係 | PowerShell 7 を Intune から配布している場合、PowerShell 7 を追加 |
 
 ## Winget 配布用スクリプトの作成
