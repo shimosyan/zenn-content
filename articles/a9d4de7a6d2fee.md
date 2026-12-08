@@ -1,5 +1,5 @@
 ---
-title: "標準ユーザーに対して Microsoft Intune と Winget を組み合わせアプリケーション配布を実現させたい"
+title: "管理者権限を持たない標準ユーザーに対しても Microsoft Intune と Winget を組み合わせアプリケーション配布を実現させたい"
 emoji: "📝"
 type: "tech" # tech: 技術記事 / idea: アイデア
 topics: ["Intune", "Windows", "Winget"]
@@ -13,9 +13,6 @@ published: true
 
 - PowerShell 7
   - [こちら](https://zenn.dev/shimosyan/articles/2f34f66d1d5b9a)を参照のこと
-- PowerShell 7 用のモジュール`Microsoft.WinGet.Client`
-  - 本ページでも解説
-
 :::
 
 :::message
@@ -28,7 +25,7 @@ Intune と Winget を組み合わせてアプリケーションを配布する�
 :::message
 AutoPilot の登録状態ページ（EnrollmentStatusPage、ESP）について。
 
-システムコンテキスト向けのインストールで使える可能性があります。（未確認）
+システムコンテキスト向けのインストールで使える可能性があります。
 :::
 
 ## これは何？
@@ -44,11 +41,11 @@ https://zenn.dev/shimosyan/articles/2f34f66d1d5b9a
 
 Intune と Winget を組み合わせれば、アプリケーションの配布をいい感じに共通化できそうですよね。
 
-ただ、標準ユーザーが使う端末に配布する場合注意が必要です。
+ただし、WinGet は誰の権限でインストーラーを動かすかが問題になります……。
 
-誰の権限でインストーラーを動かすかが問題になります……。
+特に、管理者権限を持たない標準ユーザーが使う端末に配布する場合注意が必要です。
 
-Intune の「インストールの処理」で`ユーザー`を指定すると、サインインしているユーザーのコンテキストで処理が動きます。
+通常、WinGet と Intune を組み合わせるとき、Intune の「インストールの処理」で`ユーザー`を指定することが推奨されています。この場合、サインインしているユーザーのコンテキストで処理が動きます。
 
 一方、インストーラーが管理者権限を必要とする場合、標準ユーザーに UAC の承認を求める形では Intune で配布できません。
 
@@ -56,19 +53,19 @@ https://learn.microsoft.com/ja-jp/intune/app-management/deployment/add-win32
 
 今回やりたいのは、標準ユーザーに管理者権限を付与せずに、管理者権限が必要なアプリケーションを配布することです。
 
-そこで、Intune の「インストールの処理」には`システム`を指定します。
+そのためには、Intune の「インストールの処理」にて`システム`を指定する必要がありますが……。
 
 ## Winget をシステムコンテキストで実行させるには
 
-Intune で`システム`を指定すると、Windows の`LocalSystem`アカウントで処理が動きます。
+Intune で`システム`を指定すると、Windows の`LocalSystem`アカウントで処理が動く「システムコンテキスト」として動作します。
 
-しかし、普段 winget install で使っているコマンドは、本来ユーザーコンテキスト向けです。
+しかし、普段 winget install で使っているコマンドは、本来ユーザーコンテキスト向けで相性がよくありません。
 
 そこで、システムコンテキスト向けでは`Microsoft.WinGet.Client`という PowerShell モジュールを使います。
 
 https://learn.microsoft.com/ja-jp/windows/package-manager/winget/troubleshooting#system-context
 
-そこで、ここではどちらに対しても`Microsoft.WinGet.Client`を使用する前提とします。
+そこで、ここではどちらに対しても`Microsoft.WinGet.Client`を使用するいいとこどりを目指してみます。
 
 ## Microsoft.WinGet.Client を配布する設定を Intune に追加
 
