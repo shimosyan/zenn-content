@@ -26,6 +26,7 @@ Intune と Winget を組み合わせてアプリケーションを配布する�
 AutoPilot の登録状態ページ（EnrollmentStatusPage、ESP）について。
 
 システムコンテキスト向けのインストールで使える可能性があります。
+
 :::
 
 ## これは何？
