@@ -1,5 +1,5 @@
 ---
-title: "管理者権限を持たない標準ユーザーに対しても Microsoft Intune と Winget を組み合わせアプリケーション配布を実現させたい"
+title: "管理者権限を持たない標準ユーザーに対しても Intune と Winget を使ってアプリケーションを配布したい"
 emoji: "📝"
 type: "tech" # tech: 技術記事 / idea: アイデア
 topics: ["Intune", "Windows", "Winget"]
