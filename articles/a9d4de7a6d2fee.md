@@ -69,6 +69,8 @@ Intune で`システム`を指定すると、Windows の`LocalSystem`アカウ�
 
 https://learn.microsoft.com/ja-jp/windows/package-manager/winget/troubleshooting#system-context
 
+そこで、ここではどちらに対しても`Microsoft.WinGet.Client`を使用する前提とします。
+
 ## Microsoft.WinGet.Client を配布する設定を Intune に追加
 
 下記のスクリプトを作成して `.intunewin` 形式にパッケージングしてください。ファイル名、ファイル形式は以下で作成してください。
@@ -106,8 +108,6 @@ if ($Uninstall) {
 | 依存関係 | PowerShell 7 を Intune から配布している場合、PowerShell 7 を追加 |
 
 ## Winget 配布用スクリプトの作成
-
-そこで、ここではどちらに対しても`Microsoft.WinGet.Client`を使用する前提とします。
 
 下記のスクリプトを作成して `.intunewin` 形式にパッケージングしてください。ファイル名、ファイル形式は以下で作成してください。
 
