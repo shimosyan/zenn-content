@@ -39,7 +39,7 @@ Intune と Winget を組み合わせれば、アプリケーションの配布�
 
 誰の権限でインストーラーを動かすかが問題になります……。
 
-Intune の「インストールの処理」で ユーザー を指定すると、サインインしているユーザーのコンテキストで処理が動きます。ユーザーの権限でインストールできるアプリケーションなら、この設定で配布できます。
+Intune の「インストールの処理」で`ユーザー`を指定すると、サインインしているユーザーのコンテキストで処理が動きます。
 
 一方、インストーラーが管理者権限を必要とする場合、標準ユーザーに UAC の承認を求める形では Intune で配布できません。
 
@@ -47,15 +47,15 @@ https://learn.microsoft.com/ja-jp/intune/app-management/deployment/add-win32
 
 今回やりたいのは、標準ユーザーに管理者権限を付与せずに、管理者権限が必要なアプリケーションを配布することです。
 
-そこで、Intune の「インストールの処理」には システム を指定します。
+そこで、Intune の「インストールの処理」には`システム`を指定します。
 
 ## Winget をシステムコンテキストで実行させるには
 
-Intune で システム を指定すると、Windows の LocalSystem アカウントで処理が動きます。
+Intune で`システム`を指定すると、Windows の`LocalSystem`アカウントで処理が動きます。
 
 しかし、普段 winget install で使っているコマンドは、本来ユーザーコンテキスト向けです。
 
-そこで、システムコンテキスト向けでは Microsoft.WinGet.Client という PowerShell モジュールを使います。
+そこで、システムコンテキスト向けでは`Microsoft.WinGet.Client`という PowerShell モジュールを使います。
 
 https://learn.microsoft.com/ja-jp/windows/package-manager/winget/troubleshooting#system-context
 
