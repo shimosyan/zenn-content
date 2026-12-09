@@ -308,43 +308,7 @@ try {
 
 ## 検出規則
 
-Intune の検出ルールでスクリプトを書いて Winget コマンドでインストールの有無を検出することは技術的に可能です。
-
-- 文字コード：`UTF-8`
-- 改行コード：`CRLF`
-
-```powershell
-# Please enter the WinGet app ID for $applicationId.
-$applicationId = ''
-
-$pwsh = Join-Path $env:ProgramFiles 'PowerShell\7\pwsh.exe'
-if (-not (Test-Path -LiteralPath $pwsh -PathType Leaf)) {
-    exit 0
-}
-
-$result = & $pwsh -NoProfile -NonInteractive -OutputFormat Text -Command {
-    $ErrorActionPreference = 'Stop'
-    $ProgressPreference = 'SilentlyContinue'
-
-    Import-Module Microsoft.WinGet.Client
-    $package = Get-WinGetPackage -Id $applicationId -MatchOption Equals
-
-    if ($package) {
-        'WinGetPackageDetected'
-    }
-} *>&1
-
-if ($LASTEXITCODE -ne 0) {
-    exit 1
-}
-
-if ($result -contains 'WinGetPackageDetected') {
-    Write-Output 'Installed'
-}
-exit 0
-```
-
-いろいろデバッグしにくいところなので素直にファイルの有無で検出した方が良いかも。
+Intune の検出ルールでスクリプトを書いて Winget コマンドでインストールの有無を検出することは技術的に可能です。いろいろデバッグしにくいところなので素直にファイルの有無で検出した方が良いかも。
 
 ## 依存関係
 
