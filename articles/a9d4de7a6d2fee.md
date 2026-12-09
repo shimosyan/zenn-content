@@ -82,16 +82,18 @@ param([switch]$Uninstall)
 $ErrorActionPreference = 'Stop'
 
 $module = @{
-    Name    = 'Microsoft.WinGet.Client'
-    Version = '1.29.380'
-    Scope   = 'AllUsers'
+    Name  = 'Microsoft.WinGet.Client'
+    Scope = 'AllUsers'
 }
 
 if ($Uninstall) {
+    # With no version constraint, Uninstall-PSResource removes all versions in AllUsers.
     Uninstall-PSResource @module -Confirm:$false
 } else {
+    # PSResourceGet resolves the latest stable release when no version is specified.
     Install-PSResource @module -Repository PSGallery -TrustRepository
 }
+
 ```
 
 生成された `.intunewin` を新規 **Windows アプリ (Win32)** として以下の通りに登録してください。
@@ -102,7 +104,7 @@ if ($Uninstall) {
 | アンインストール コマンド | `"C:\Program Files\PowerShell\7\pwsh.exe" -NoProfile -NonInteractive -File ".\powershell7_winget_module.ps1" -Uninstall` |
 | インストールの処理 | システム |
 | 要件 | PowerShell 7 を Intune から配布している場合、アーキテクチャと最小 OS を PowerShell 7 に合わせる |
-| 検出規則 | パス: `C:\Program Files\PowerShell\Modules\Microsoft.WinGet.Client\1.29.380`, ファイル: `Microsoft.WinGet.Client.psd1` |
+| 検出規則 | パス: `C:\Program Files\PowerShell\Modules`, ファイルまたはフォルダ: `Microsoft.WinGet.Client` |
 | 依存関係 | PowerShell 7 を Intune から配布している場合、PowerShell 7 を追加 |
 
 ## Winget 配布用スクリプトの作成
@@ -306,7 +308,43 @@ try {
 
 ## 検出規則
 
-Intune の検出ルールでスクリプトを書いて Winget コマンドでインストールの有無を検出することは技術的に可能ですが、いろいろデバッグしにくいところなので素直にファイルの有無で検出した方が良いかも。
+Intune の検出ルールでスクリプトを書いて Winget コマンドでインストールの有無を検出することは技術的に可能です。
+
+- 文字コード：`UTF-8`
+- 改行コード：`CRLF`
+
+```powershell
+# Please enter the WinGet app ID for $applicationId.
+$applicationId = ''
+
+$pwsh = Join-Path $env:ProgramFiles 'PowerShell\7\pwsh.exe'
+if (-not (Test-Path -LiteralPath $pwsh -PathType Leaf)) {
+    exit 0
+}
+
+$result = & $pwsh -NoProfile -NonInteractive -OutputFormat Text -Command {
+    $ErrorActionPreference = 'Stop'
+    $ProgressPreference = 'SilentlyContinue'
+
+    Import-Module Microsoft.WinGet.Client
+    $package = Get-WinGetPackage -Id $applicationId -MatchOption Equals
+
+    if ($package) {
+        'WinGetPackageDetected'
+    }
+} *>&1
+
+if ($LASTEXITCODE -ne 0) {
+    exit 1
+}
+
+if ($result -contains 'WinGetPackageDetected') {
+    Write-Output 'Installed'
+}
+exit 0
+```
+
+いろいろデバッグしにくいところなので素直にファイルの有無で検出した方が良いかも。
 
 ## 依存関係
 
