@@ -1,8 +1,8 @@
 ---
-title: "管理者権限を持たない標準ユーザーに対しても Intune と Winget を使ってアプリケーションを配布したい"
+title: "管理者権限を持たない標準ユーザーに対しても Intune と WinGet を使ってアプリケーションを配布したい"
 emoji: "📝"
 type: "tech" # tech: 技術記事 / idea: アイデア
-topics: ["Intune", "Windows", "Winget"]
+topics: ["Intune", "Windows", "WinGet"]
 published: true
 ---
 
@@ -16,7 +16,7 @@ published: true
 :::
 
 :::message
-Intune と Winget を組み合わせてアプリケーションを配布する方法は Winget プロジェクトでも議論の最中にあります。そのため仕様は変わる可能性があります。
+Intune と WinGet を組み合わせてアプリケーションを配布する方法は WinGet プロジェクトでも議論の最中にあります。そのため仕様は変わる可能性があります。
 
 また独自調査のため誤った説明が入っている可能性があります。
 
@@ -31,16 +31,16 @@ AutoPilot の登録状態ページ（EnrollmentStatusPage、ESP）について�
 
 ## これは何？
 
-Intune で Windows 端末に対してアプリケーションを配布する作業、とてもめんどくさいです。
+Intune で WinGet 端末に対してアプリケーションを配布する作業、とてもめんどくさいです。
 
 https://zenn.dev/shimosyan/articles/2f34f66d1d5b9a
 
 こちらの記事でも書いたとおり、ある程度共通化・簡略化をしてアプリケーションを配布を実現したいです。
-その方法の 1 つとして Microsoft 公式のパッケージマネージャーである Winget と組み合わせる方法があります。
+その方法の 1 つとして Microsoft 公式のパッケージマネージャーである WinGet と組み合わせる方法があります。
 
 ## 今回の課題
 
-Intune と Winget を組み合わせれば、アプリケーションの配布をいい感じに共通化できそうですよね。
+Intune と WinGet を組み合わせれば、アプリケーションの配布をいい感じに共通化できそうですよね。
 
 ただし、WinGet は誰の権限でインストーラーを動かすかが問題になります……。
 
@@ -56,11 +56,11 @@ https://learn.microsoft.com/ja-jp/intune/app-management/deployment/add-win32
 
 そのためには、Intune の「インストールの処理」にて`システム`を指定する必要がありますが……。
 
-## Winget をシステムコンテキストで実行させるには
+## WinGet をシステムコンテキストで実行させるには
 
 Intune で`システム`を指定すると、Windows の`LocalSystem`アカウントで処理が動く「システムコンテキスト」として動作します。
 
-しかし、普段 winget install で使っているコマンドは、本来ユーザーコンテキスト向けで相性がよくありません。
+しかし、普段`winget install`で使っているコマンドは、本来ユーザーコンテキスト向けで相性がよくありません。
 
 そこで、システムコンテキスト向けでは`Microsoft.WinGet.Client`という PowerShell モジュールを使います。
 
@@ -107,7 +107,7 @@ if ($Uninstall) {
 | 検出規則 | パス: `C:\Program Files\PowerShell\Modules`, ファイルまたはフォルダ: `Microsoft.WinGet.Client` |
 | 依存関係 | PowerShell 7 を Intune から配布している場合、PowerShell 7 を追加 |
 
-## Winget 配布用スクリプトの作成
+## WinGet 配布用スクリプトの作成
 
 下記のスクリプトを作成して `.intunewin` 形式にパッケージングしてください。ファイル名、ファイル形式は以下で作成してください。
 
@@ -286,7 +286,7 @@ try {
 |---|---|
 |`$mode`|`-install` または `-uninstall` どちらかを入力します。入力した値によってインストールまたはアンインストールのモードが変わります。|
 |`$context`|`-user` または `-system` どちらかを入力します。入力した値によってユーザーコンテキストまたはシステムコンテキストのモードが変わります。|
-|`id`|Winget で処理したいアプリケーションを指定する ID|
+|`id`|WinGet で処理したいアプリケーションを指定する ID|
 
 以下はサンプルです。
 
@@ -308,7 +308,7 @@ try {
 
 ## 検出規則
 
-Intune の検出ルールでスクリプトを書いて Winget コマンドでインストールの有無を検出することは技術的に可能です。いろいろデバッグしにくいところなので素直にファイルの有無で検出した方が良いかも。
+Intune の検出ルールでスクリプトを書いて WinGet コマンドでインストールの有無を検出することは技術的に可能です。いろいろデバッグしにくいところなので素直にファイルの有無で検出した方が良いかも。
 
 ## 依存関係
 
@@ -327,6 +327,6 @@ https://github.com/Romanitho/Winget-AutoUpdate
 
 ## 最後に
 
-というわけで、Intune と Winget を組み合わせて標準ユーザーの Windows 端末に対してアプリケーションの配布を実現するための解決策を紹介しました。
+というわけで、Intune と WinGet を組み合わせて標準ユーザーの Windows 端末に対してアプリケーションの配布を実現するための解決策を紹介しました。
 
 記載した内容について何かありましたら、記事コメントか X/Twitter までご連絡ください。
